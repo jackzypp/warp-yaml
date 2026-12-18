@@ -1583,35 +1583,6 @@ function GetAmneziaWG(dev, endpoint, name = PROTOCOL_AWG) {
 `;
 }
 
-function GetWireGuardPlain(dev, endpoint, name = "WireGuard") {
-    assertWgPrivateKey(dev.privateKey);
-    const fallback = defaultEndpoint(PROTOCOL_AWG, undefined);
-    const target = parseEndpoint(endpoint, fallback.port, fallback);
-    return `
-  - name: ${JSON.stringify(String(name))}
-    type: wireguard
-    server: ${target.ip}
-    port: ${target.port}
-    ip: 172.16.0.2
-    private-key: "${dev.privateKey}"
-    public-key: "${dev.serverPublicKey || WG_SERVER_PUBLIC_KEY}"
-    allowed-ips: ['0.0.0.0/0']
-    reserved: [0, 0, 0]
-    mtu: ${CFG.mtu}
-    udp: true
-`;
-}
-function 生成OpenBox订阅(wg) {
-    const used = new Set();
-    const blocks = [];
-    expandEndpoints(PROTOCOL_AWG, undefined).forEach((endpoint, index) => {
-        const name = uniqueNodeName(used, `WARP-WG-${index + 1}`);
-        blocks.push(GetWireGuardPlain(wg, endpoint, name));
-    });
-    if (!blocks.length) throw new Error("openbox subscription is empty");
-    return "proxies:" + blocks.join("");
-}
-
 /**
  * 生成一个 MASQUE 节点（network 决定 quic → H3 / h2 → H2）。
  *
@@ -3091,12 +3062,9 @@ async function handleSub(env, url, ua) {
 
     // UA 分流：小火箭返回 wg:// / masque:// 链接的 Base64 列表；其余一律 mihomo YAML
     const shadowrocket = isShadowrocketUa(ua);
-    const openbox = (url.searchParams.get("format") || "").toLowerCase() === "openbox";
     let body = "";
     try {
-        if (openbox) {
-            body = 生成OpenBox订阅(wg);
-        } else if (shadowrocket) {
+        if (shadowrocket) {
             // 小火箭订阅不含落地节点：不请求 VPN Gate（也就不会为它写 KV 缓存）
             body = 生成Shadowrocket订阅(wg, masque);
         } else {
